@@ -227,8 +227,11 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 			return k3Val{}, fmt.Errorf("is_set expects 1 identifier")
 		}
 		name := n.args[0].val.(string)
-		_, ok := c.env[name]
-		return knownVal(ok, map[string]struct{}{name: {}}), nil
+		val, ok := c.env[name]
+		if !ok || val == nil {
+			return knownVal(false, map[string]struct{}{name: {}}), nil
+		}
+		return knownVal(true, map[string]struct{}{name: {}}), nil
 	}
 
 	vals := make([]k3Val, 0, len(n.args))
@@ -316,11 +319,22 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 		if len(vals) != 1 {
 			return k3Val{}, fmt.Errorf("count expects 1 list argument")
 		}
-		items, ok := toMemberSlice(vals[0].val)
-		if !ok {
-			return k3Val{}, fmt.Errorf("count expects a list")
+		switch v := vals[0].val.(type) {
+		case []any:
+			return knownVal(int64(len(v)), used), nil
+		case []string:
+			return knownVal(int64(len(v)), used), nil
+		case []int:
+			return knownVal(int64(len(v)), used), nil
+		case []int64:
+			return knownVal(int64(len(v)), used), nil
+		default:
+			items, ok := toMemberSlice(vals[0].val)
+			if !ok {
+				return k3Val{}, fmt.Errorf("count expects a list")
+			}
+			return knownVal(int64(len(items)), used), nil
 		}
-		return knownVal(int64(len(items)), used), nil
 	case "sum":
 		if len(vals) != 2 {
 			return k3Val{}, fmt.Errorf("sum expects (list, field)")
@@ -331,18 +345,24 @@ func (c *evalCtx) evalCall(n *exprNode) (k3Val, error) {
 			return k3Val{}, fmt.Errorf("sum expects (list, string)")
 		}
 		var total int64
+		missingFields := map[string]struct{}{}
 		for _, m := range items {
 			raw, exists := m[field]
 			if !exists {
-				return unknownVal(used), nil
+				missingFields[field] = struct{}{}
+				continue
 			}
-			v, ok := toInt64(raw)
+			v, ok := toInt64(raw) // (or the bool check for any/all)
 			if !ok {
 				return k3Val{}, fmt.Errorf("sum field %q must be numeric", field)
 			}
 			total += v
 		}
+		if len(missingFields) > 0 {
+			return unknownVal(missingFields), nil
+		}
 		return knownVal(total, used), nil
+		
 	case "any", "all":
 		if len(vals) != 2 {
 			return k3Val{}, fmt.Errorf("%s expects (list, field)", n.op)

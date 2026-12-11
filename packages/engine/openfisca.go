@@ -4,10 +4,14 @@ import "errors"
 
 // OpenFiscaRequest mirrors a minimal OpenFisca entity/period payload.
 type OpenFiscaRequest struct {
-	Persons map[string]map[string]map[string]any `json:"persons"`
-	Period  string                               `json:"period"` // e.g., "2026-06" or "2026-06-01"
-	Person  string                               `json:"person,omitempty"`
+	Persons    map[string]map[string]map[string]any `json:"persons"`
+	Households map[string]map[string]map[string]any `json:"households,omitempty"`
+	Period     string                               `json:"period"`
+	Person     string                               `json:"person,omitempty"`
+	Household  string                               `json:"household,omitempty"`
 }
+
+
 
 // EvaluateOpenFisca adapts an OpenFisca-style entity/period payload into Kenri Inputs.
 func EvaluateOpenFisca(rp *Rulepack, req OpenFiscaRequest, asOf string) (Decision, error) {
